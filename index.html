@@ -1,0 +1,600 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d10" />
+  <title>Day-Date 36k</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d10;
+      --panel: rgba(20, 22, 26, 0.92);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: radial-gradient(circle at center, #1b1f27 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .watch-wrap {
+      width: min(92vw, 82vh, 460px);
+      aspect-ratio: 1 / 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.7));
+    }
+
+    .toggle-btn {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(12px);
+      cursor: pointer;
+    }
+
+    .drawer {
+      position: fixed;
+      left: 50%;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      transform: translate(-50%, 130%);
+      width: min(94vw, 420px);
+      padding: 18px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      transition: transform 0.25s ease;
+      z-index: 10;
+    }
+
+    .drawer.open { transform: translate(-50%, 0); }
+
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .drawer-title { font-size: 14px; font-weight: 600; }
+
+    .close-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .group { margin-bottom: 14px; }
+    .group:last-child { margin-bottom: 0; }
+
+    .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .options {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .opt {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 4px;
+      font-size: 11px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .opt.active {
+      border-color: #f5d076;
+      background: rgba(245, 208, 118, 0.14);
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+  </style>
+</head>
+<body>
+  <div class="watch-wrap" id="watchWrap" title="Tocca per configurare">
+    <canvas id="watch"></canvas>
+  </div>
+
+  <button class="toggle-btn" id="openBtn">Configura</button>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-header">
+      <span class="drawer-title">Configura Day-Date</span>
+      <button class="close-btn" id="closeBtn" aria-label="Chiudi">&times;</button>
+    </div>
+
+    <div class="group">
+      <div class="label">Quadrante</div>
+      <div class="options" id="dialOptions"></div>
+    </div>
+
+    <div class="group">
+      <div class="label">Lunetta</div>
+      <div class="options" id="bezelOptions"></div>
+    </div>
+  </div>
+
+  <script>
+    const DIALS = {
+      madreperla: {
+        label: 'Madreperla',
+        swatch: 'linear-gradient(135deg,#fff8f0,#e6eef4,#f8e8f2,#d7e8e3)',
+        c1: '#fbf8f4', c2: '#e9eef2', c3: '#f5e6ee', c4: '#d9eae5',
+        ink: '#1f2328', subInk: '#4b5563',
+        track: 'rgba(30,35,40,0.65)',
+        dayBg: '#ffffff', dayInk: '#111111',
+        mop: true
+      },
+      nero: {
+        label: 'Nero',
+        swatch: 'radial-gradient(circle at 30% 30%,#343942,#0d0f12)',
+        c1: '#23272f', c2: '#101216', c3: '#07080a', c4: '#171a20',
+        ink: '#f3f4f6', subInk: '#b0b7c3',
+        track: 'rgba(243,244,246,0.75)',
+        dayBg: '#f9fafb', dayInk: '#111111',
+        mop: false
+      },
+      blu: {
+        label: 'Blu',
+        swatch: 'radial-gradient(circle at 30% 30%,#2d5fa8,#0b1d3d)',
+        c1: '#245294', c2: '#122c5a', c3: '#081630', c4: '#1a3f78',
+        ink: '#f3f4f6', subInk: '#cbd5e1',
+        track: 'rgba(243,244,246,0.78)',
+        dayBg: '#f9fafb', dayInk: '#111111',
+        mop: false
+      },
+      verde: {
+        label: 'Verde',
+        swatch: 'radial-gradient(circle at 30% 30%,#1f7a53,#07291b)',
+        c1: '#1a6b48', c2: '#0d412b', c3: '#051f14', c4: '#145539',
+        ink: '#f3f4f6', subInk: '#d1fae5',
+        track: 'rgba(243,244,246,0.78)',
+        dayBg: '#f9fafb', dayInk: '#111111',
+        mop: false
+      }
+    };
+
+    const BEZELS = {
+      oroGiallo: {
+        label: 'Oro giallo',
+        swatch: 'linear-gradient(135deg,#fff0a8,#d4af37,#8a6614,#f5d76e)',
+        light: '#fff1b5', mid: '#d8b243', dark: '#7c5b10', rim: '#f8df86',
+        handLight: '#fff3c4', handDark: '#9e7618', markerEdge: '#8a6614'
+      },
+      oroBianco: {
+        label: 'Oro bianco',
+        swatch: 'linear-gradient(135deg,#ffffff,#d5d9df,#7e848d,#f1f3f5)',
+        light: '#ffffff', mid: '#d6dae0', dark: '#6d737d', rim: '#eceff3',
+        handLight: '#ffffff', handDark: '#7b818c', markerEdge: '#8a9099'
+      },
+      oroRosa: {
+        label: 'Oro rosa',
+        swatch: 'linear-gradient(135deg,#fde3d7,#d79b84,#7f4b39,#f0c1ae)',
+        light: '#fce1d5', mid: '#d69780', dark: '#7c4736', rim: '#efc0ac',
+        handLight: '#ffe4d8', handDark: '#9a5d48', markerEdge: '#8e5440'
+      },
+      acciaio: {
+        label: 'Acciaio',
+        swatch: 'linear-gradient(135deg,#e5e9ef,#9aa3ae,#4b525c,#cfd5dd)',
+        light: '#eef2f6', mid: '#9ea7b2', dark: '#464d56', rim: '#d0d6de',
+        handLight: '#f3f6f9', handDark: '#5b636e', markerEdge: '#68707c'
+      }
+    };
+
+    const DAYS = ['DOMENICA', 'LUNEDÌ', 'MARTEDÌ', 'MERCOLEDÌ', 'GIOVEDÌ', 'VENERDÌ', 'SABATO'];
+
+    let state = {
+      dial: localStorage.getItem('dd_dial') || 'verde',
+      bezel: localStorage.getItem('dd_bezel') || 'oroGiallo'
+    };
+
+    if (!DIALS[state.dial]) state.dial = 'verde';
+    if (!BEZELS[state.bezel]) state.bezel = 'oroGiallo';
+
+    const canvas = document.getElementById('watch');
+    const ctx = canvas.getContext('2d');
+    const drawer = document.getElementById('drawer');
+    const openBtn = document.getElementById('openBtn');
+    const closeBtn = document.getElementById('closeBtn');
+    const watchWrap = document.getElementById('watchWrap');
+
+    function buildMenu() {
+      const dialEl = document.getElementById('dialOptions');
+      const bezelEl = document.getElementById('bezelOptions');
+      dialEl.innerHTML = '';
+      bezelEl.innerHTML = '';
+
+      for (const [key, d] of Object.entries(DIALS)) {
+        const btn = document.createElement('button');
+        btn.className = 'opt' + (state.dial === key ? ' active' : '');
+        btn.innerHTML = `<span class="swatch" style="background:${d.swatch}"></span><span>${d.label}</span>`;
+        btn.onclick = () => {
+          state.dial = key;
+          localStorage.setItem('dd_dial', key);
+          buildMenu();
+        };
+        dialEl.appendChild(btn);
+      }
+
+      for (const [key, b] of Object.entries(BEZELS)) {
+        const btn = document.createElement('button');
+        btn.className = 'opt' + (state.bezel === key ? ' active' : '');
+        btn.innerHTML = `<span class="swatch" style="background:${b.swatch}"></span><span>${b.label}</span>`;
+        btn.onclick = () => {
+          state.bezel = key;
+          localStorage.setItem('dd_bezel', key);
+          buildMenu();
+        };
+        bezelEl.appendChild(btn);
+      }
+    }
+
+    openBtn.onclick = () => drawer.classList.add('open');
+    closeBtn.onclick = () => drawer.classList.remove('open');
+    watchWrap.onclick = () => drawer.classList.toggle('open');
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    buildMenu();
+
+    function drawHand(r, angle, length, tail, width, b) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = r * 0.03;
+      ctx.shadowOffsetX = r * 0.01;
+      ctx.shadowOffsetY = r * 0.015;
+
+      const grad = ctx.createLinearGradient(-width, 0, width, 0);
+      grad.addColorStop(0, b.handDark);
+      grad.addColorStop(0.5, b.handLight);
+      grad.addColorStop(1, b.handDark);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(-width / 2, -length, width, length + tail, width * 0.35);
+      ctx.fill();
+
+      // Inserto centrale lume
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.beginPath();
+      ctx.roundRect(-width * 0.22, -length * 0.88, width * 0.44, length * 0.62, width * 0.2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawCrown(cx, cy, s, color) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.65, s * 0.55);
+      ctx.lineTo(-s * 1.05, -s * 0.25);
+      ctx.lineTo(-s * 0.42, s * 0.15);
+      ctx.lineTo(-s * 0.5, -s * 0.65);
+      ctx.lineTo(0, s * 0.05);
+      ctx.lineTo(0, -s * 0.82);
+      ctx.lineTo(0, s * 0.05);
+      ctx.lineTo(s * 0.5, -s * 0.65);
+      ctx.lineTo(s * 0.42, s * 0.15);
+      ctx.lineTo(s * 1.05, -s * 0.25);
+      ctx.lineTo(s * 0.65, s * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, s * 0.62, s * 0.66, s * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function render() {
+      const w = canvas.getBoundingClientRect().width;
+      const h = canvas.getBoundingClientRect().height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const r = Math.min(w, h) * 0.47;
+
+      const d = DIALS[state.dial];
+      const b = BEZELS[state.bezel];
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Lunetta esterna zigrinata (fluted bezel)
+      const bezelGrad = ctx.createLinearGradient(-r, -r, r, r);
+      bezelGrad.addColorStop(0, b.light);
+      bezelGrad.addColorStop(0.3, b.mid);
+      bezelGrad.addColorStop(0.55, b.dark);
+      bezelGrad.addColorStop(0.8, b.rim);
+      bezelGrad.addColorStop(1, b.dark);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = bezelGrad;
+      ctx.fill();
+
+      const flutes = 72;
+      const rDial = r * 0.82;
+      for (let i = 0; i < flutes; i++) {
+        const a0 = (i / flutes) * Math.PI * 2;
+        const a1 = ((i + 1) / flutes) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.985, a0, a1);
+        ctx.arc(0, 0, rDial, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.2)';
+        ctx.fill();
+      }
+
+      // Bordo interno lucido
+      ctx.beginPath();
+      ctx.arc(0, 0, rDial + r * 0.015, 0, Math.PI * 2);
+      ctx.strokeStyle = b.light;
+      ctx.lineWidth = r * 0.02;
+      ctx.stroke();
+
+      // Quadrante
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, rDial, 0, Math.PI * 2);
+      ctx.clip();
+
+      const dialGrad = ctx.createRadialGradient(-rDial * 0.25, -rDial * 0.25, rDial * 0.05, 0, 0, rDial * 1.15);
+      dialGrad.addColorStop(0, d.c1);
+      dialGrad.addColorStop(0.45, d.c2);
+      dialGrad.addColorStop(0.85, d.c3);
+      dialGrad.addColorStop(1, d.c4);
+      ctx.fillStyle = dialGrad;
+      ctx.fillRect(-rDial, -rDial, rDial * 2, rDial * 2);
+
+      // Effetto Madreperla
+      if (d.mop) {
+        const mop1 = ctx.createLinearGradient(-rDial, -rDial * 0.3, rDial, rDial * 0.5);
+        mop1.addColorStop(0, 'rgba(255,220,235,0.35)');
+        mop1.addColorStop(0.35, 'rgba(210,245,235,0.35)');
+        mop1.addColorStop(0.7, 'rgba(220,230,255,0.3)');
+        mop1.addColorStop(1, 'rgba(255,245,215,0.3)');
+        ctx.fillStyle = mop1;
+        ctx.fillRect(-rDial, -rDial, rDial * 2, rDial * 2);
+      } else {
+        // Effetto soleil leggero
+        const rayGrad = ctx.createConicGradient(0, 0, 0);
+        rayGrad.addColorStop(0, 'rgba(255,255,255,0.08)');
+        rayGrad.addColorStop(0.12, 'rgba(0,0,0,0.08)');
+        rayGrad.addColorStop(0.25, 'rgba(255,255,255,0.12)');
+        rayGrad.addColorStop(0.38, 'rgba(0,0,0,0.1)');
+        rayGrad.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+        rayGrad.addColorStop(0.65, 'rgba(0,0,0,0.1)');
+        rayGrad.addColorStop(0.8, 'rgba(255,255,255,0.12)');
+        rayGrad.addColorStop(1, 'rgba(255,255,255,0.08)');
+        ctx.fillStyle = rayGrad;
+        ctx.fillRect(-rDial, -rDial, rDial * 2, rDial * 2);
+      }
+
+      // Minuteria
+      for (let i = 0; i < 60; i++) {
+        const a = (i / 60) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.strokeStyle = d.track;
+        ctx.lineWidth = i % 5 === 0 ? rDial * 0.012 : rDial * 0.006;
+        ctx.beginPath();
+        ctx.moveTo(0, -rDial * 0.94);
+        ctx.lineTo(0, -rDial * (i % 5 === 0 ? 0.87 : 0.9));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Indici a bastone (salvo 12 e 3)
+      for (let i = 0; i < 12; i++) {
+        if (i === 0 || i === 3) continue;
+        const a = (i / 12) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        const bw = (i === 6 || i === 9) ? rDial * 0.056 : rDial * 0.044;
+        const bh = rDial * 0.19;
+        const by = -rDial * 0.84;
+
+        ctx.shadowColor = 'rgba(0,0,0,0.35)';
+        ctx.shadowBlur = 4;
+        ctx.fillStyle = b.light;
+        ctx.strokeStyle = b.markerEdge;
+        ctx.lineWidth = rDial * 0.008;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, by, bw, bh, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.roundRect(-bw * 0.28, by + bh * 0.12, bw * 0.56, bh * 0.76, 1.5);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Corona a ore 12
+      drawCrown(0, -rDial * 0.77, rDial * 0.068, b.mid);
+
+      // Testi quadrante
+      ctx.textAlign = 'center';
+      ctx.fillStyle = d.ink;
+      ctx.font = `600 ${rDial * 0.068}px Georgia, serif`;
+      ctx.fillText('OYSTER PERPETUAL', 0, -rDial * 0.30);
+      ctx.font = `700 ${rDial * 0.06}px -apple-system, sans-serif`;
+      ctx.fillText('DAY-DATE', 0, -rDial * 0.21);
+
+      ctx.fillStyle = d.subInk;
+      ctx.font = `500 ${rDial * 0.036}px -apple-system, sans-serif`;
+      ctx.fillText('SUPERLATIVE CHRONOMETER', 0, rDial * 0.30);
+      ctx.fillText('OFFICIALLY CERTIFIED', 0, rDial * 0.36);
+
+      // Ora corrente (sincronizzata e quantizzata a 10 tick/s = 36.000 alternanze/ora)
+      const now = new Date();
+      const ms = now.getMilliseconds();
+      const beatMs = Math.floor(ms / 100) * 100;
+      const sec = now.getSeconds() + beatMs / 1000;
+      const min = now.getMinutes() + sec / 60;
+      const hr = (now.getHours() % 12) + min / 60;
+
+      // Finestra Giorno (ad arco a ore 12)
+      const dayText = DAYS[now.getDay()];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, rDial * 0.14, rDial * 0.74, -Math.PI * 0.62, -Math.PI * 0.38);
+      ctx.arc(0, rDial * 0.14, rDial * 0.61, -Math.PI * 0.38, -Math.PI * 0.62, true);
+      ctx.closePath();
+      ctx.fillStyle = d.dayBg;
+      ctx.fill();
+      ctx.lineWidth = rDial * 0.012;
+      ctx.strokeStyle = b.mid;
+      ctx.stroke();
+
+      ctx.fillStyle = d.dayInk;
+      ctx.font = `700 ${rDial * 0.056}px -apple-system, sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(dayText, 0, -rDial * 0.525);
+      ctx.restore();
+
+      // Finestra Data (a ore 3 con effetto lente Cyclope)
+      const dateNum = String(now.getDate());
+      const dx = rDial * 0.57;
+      const dw = rDial * 0.24;
+      const dh = rDial * 0.19;
+      ctx.save();
+      ctx.fillStyle = d.dayBg;
+      ctx.strokeStyle = b.mid;
+      ctx.lineWidth = rDial * 0.014;
+      ctx.beginPath();
+      ctx.roundRect(dx - dw / 2, -dh / 2, dw, dh, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = d.dayInk;
+      ctx.font = `700 ${rDial * 0.125}px -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(dateNum, dx, 1);
+
+      // Riflesso lente Cyclope
+      const lens = ctx.createLinearGradient(dx - dw / 2, -dh / 2, dx + dw / 2, dh / 2);
+      lens.addColorStop(0, 'rgba(255,255,255,0.45)');
+      lens.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+      lens.addColorStop(1, 'rgba(255,255,255,0.2)');
+      ctx.fillStyle = lens;
+      ctx.beginPath();
+      ctx.roundRect(dx - dw / 2 - 4, -dh / 2 - 4, dw + 8, dh + 8, 9);
+      ctx.fill();
+      ctx.restore();
+
+      // Lancette Ore & Minuti
+      drawHand(rDial, (hr / 12) * Math.PI * 2, rDial * 0.50, rDial * 0.11, rDial * 0.054, b);
+      drawHand(rDial, (min / 60) * Math.PI * 2, rDial * 0.78, rDial * 0.12, rDial * 0.036, b);
+
+      // Lancetta Secondi (36.000 alternanze/h)
+      ctx.save();
+      ctx.rotate((sec / 60) * Math.PI * 2);
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = 4;
+      ctx.strokeStyle = b.handLight;
+      ctx.lineWidth = rDial * 0.014;
+      ctx.beginPath();
+      ctx.moveTo(0, rDial * 0.22);
+      ctx.lineTo(0, -rDial * 0.87);
+      ctx.stroke();
+
+      ctx.fillStyle = b.handLight;
+      ctx.beginPath();
+      ctx.arc(0, rDial * 0.15, rDial * 0.026, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Perno centrale
+      ctx.beginPath();
+      ctx.arc(0, 0, rDial * 0.04, 0, Math.PI * 2);
+      ctx.fillStyle = b.mid;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, rDial * 0.018, 0, Math.PI * 2);
+      ctx.fillStyle = b.dark;
+      ctx.fill();
+
+      ctx.restore(); // fine clip quadrante
+      ctx.restore(); // fine translate
+
+      requestAnimationFrame(render);
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
